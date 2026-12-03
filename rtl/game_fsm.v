@@ -30,7 +30,9 @@ module game_fsm (
     output reg         res_finish,
     output reg  [1:0]  res_rank,
     output reg         ins_go,
-    output reg         done
+    output reg         done,
+    output wire        motor_run,
+    output wire        motor_fast
 );
     localparam SFX_CLICK = 4'd0, SFX_BEEP = 4'd1, SFX_GO = 4'd2, SFX_OK = 4'd3, SFX_NG = 4'd4,
                SFX_SIGNAL = 4'd5, SFX_FINISH = 4'd6, SFX_OVER = 4'd7, SFX_RECORD = 4'd8;
@@ -48,6 +50,7 @@ module game_fsm (
     reg       sh_on;
     reg [3:0] cnt;
     reg       rev;
+    reg [1:0] streak;
     reg       last_ok;
     reg [9:0] time_left;
     reg [6:0] inp_left;
@@ -77,6 +80,9 @@ module game_fsm (
     wire [3:0] len_of_q = (q >= 8'd10) ? 4'd8 : 4'd2 + q_plus2[4:1];
 
     wire playing = (st >= G_GEN && st <= G_INPUT);
+
+    assign motor_run  = ((st >= G_GEN && st <= G_FEED) || st == G_ENDFIN) && !anim_busy;
+    assign motor_fast = (streak == 2'd3);
     wire time_up = (mode == 2'd0) && (time_left == 0);
 
     always @(posedge clk or posedge rst) begin
@@ -85,7 +91,7 @@ module game_fsm (
             rev <= 1'b0; last_ok <= 1'b0; time_left <= 10'd800; inp_left <= 7'd80;
             gi <= 0; gsub <= 0; ready_step <= 0; score <= 0; lives <= 2'd3;
             sfx_go <= 1'b0; sfx_id <= 0; wrong_evt <= 1'b0; finish_evt <= 1'b0;
-            res_finish <= 1'b0; res_rank <= 0; ins_go <= 1'b0; done <= 1'b0;
+            res_finish <= 1'b0; res_rank <= 0; ins_go <= 1'b0; done <= 1'b0; streak <= 0;
             for (i = 0; i < 8; i = i + 1) begin pd[i] <= 0; id[i] <= 0; end
         end else begin
             sfx_go     <= 1'b0;
@@ -100,7 +106,7 @@ module game_fsm (
             case (st)
                 G_IDLE: if (start) begin
                     st <= G_READY; t <= 0; ready_step <= 0;
-                    score <= 0; lives <= 2'd3; q <= 0; time_left <= 10'd800;
+                    score <= 0; lives <= 2'd3; q <= 0; time_left <= 10'd800; streak <= 0;
                     sfx_go <= 1'b1; sfx_id <= SFX_BEEP;
                 end
 
@@ -133,8 +139,10 @@ module game_fsm (
                         sfx_go <= 1'b1; sfx_id <= SFX_SIGNAL;
                     end
                     if (time_up) begin st <= G_ENDFIN; finish_evt <= 1'b1; sfx_go <= 1'b1; sfx_id <= SFX_FINISH; res_finish <= 1'b1; end
-                    else if (tick_10ms) begin
-                        if (t == ((mode == 2'd2) ? 8'd59 : 8'd29)) begin
+                    else if (mode != 2'd2) begin
+                        st <= G_SHOW; t <= 0; k <= 0; sh_on <= 1'b1;
+                    end else if (tick_10ms) begin
+                        if (t == 8'd59) begin
                             st <= G_SHOW; t <= 0; k <= 0; sh_on <= 1'b1;
                         end else t <= t + 1'b1;
                     end
@@ -163,10 +171,12 @@ module game_fsm (
                         sfx_go <= 1'b1;
                         if (k_star && match) begin
                             last_ok <= 1'b1;
+                            streak  <= (streak == 2'd3) ? 2'd3 : streak + 1'b1;
                             score   <= (score_sum > 11'd999) ? 10'd999 : score_sum[9:0];
                             sfx_id  <= SFX_OK;
                         end else begin
                             last_ok   <= 1'b0;
+                            streak    <= 2'd0;
                             wrong_evt <= 1'b1;
                             sfx_id    <= SFX_NG;
                             if (mode == 2'd0)
@@ -177,10 +187,8 @@ module game_fsm (
                     end else begin
                         if (digit_go && cnt < len) begin
                             id[cnt] <= digit_val; cnt <= cnt + 1'b1;
-                            sfx_go <= 1'b1; sfx_id <= SFX_CLICK;
                         end else if (k_hash && cnt != 0) begin
                             cnt <= cnt - 1'b1;
-                            sfx_go <= 1'b1; sfx_id <= SFX_CLICK;
                         end
                         if (mode != 2'd0 && tick_100ms && inp_left != 0)
                             inp_left <= inp_left - 1'b1;
@@ -189,7 +197,7 @@ module game_fsm (
 
                 G_FEED: if (tick_10ms) begin
                     if (!last_ok && anim_busy) t <= 0;
-                    else if (t == (last_ok ? 8'd119 : 8'd59)) begin
+                    else if (t == (last_ok ? 8'd149 : 8'd99)) begin
                         t <= 0;
                         if (mode == 2'd0 && time_left == 0) begin
                             st <= G_ENDFIN; finish_evt <= 1'b1; sfx_go <= 1'b1; sfx_id <= SFX_FINISH; res_finish <= 1'b1;
@@ -264,7 +272,7 @@ module game_fsm (
         fc_rgb = 3'b000;
         if (mode == 2'd2 && (st == G_CUE || st == G_SHOW || st == G_INPUT))
             fc_rgb = rev ? 3'b100 : 3'b010;
-        if (st == G_FEED && t < 8'd50)
-            fc_rgb = last_ok ? 3'b010 : 3'b100;
+        if (st == G_FEED)
+            fc_rgb = last_ok ? ((t < 8'd50) ? 3'b010 : 3'b000) : (anim_busy ? 3'b100 : 3'b000);
     end
 endmodule

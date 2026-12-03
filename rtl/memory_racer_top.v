@@ -17,6 +17,10 @@ module memory_racer_top #(
     output wire [7:0]  lcd_d,
     output wire        piezo,
     output wire        servo,
+    output wire        step_a,
+    output wire        step_b,
+    output wire        step_an,
+    output wire        step_bn,
     output wire        eep_scl,
     inout  wire        eep_sda
 );
@@ -43,20 +47,7 @@ module memory_racer_top #(
     end
 
     wire [11:0] kp;
-    wire [11:0] kl;
-    btn_trigger #(.N(12)) u_keys (.clk(clk), .rst(rst), .tick_10ms(tick_10ms), .btn_in(key), .pulse(kp), .level(kl));
-
-    reg [4:0] held_no;
-    integer   hk;
-    always @(*) begin
-        held_no = 5'd0;
-        for (hk = 11; hk >= 0; hk = hk - 1)
-            if (kl[hk]) held_no = hk + 1;
-    end
-    wire [39:0] menu_seg8 = (held_no == 0) ? {8{5'd10}} :
-                            {(held_no >= 10) ? held_no - 5'd10 : held_no,
-                             (held_no >= 10) ? 5'd1 : 5'd10,
-                             {6{5'd10}}};
+    btn_trigger #(.N(12)) u_keys (.clk(clk), .rst(rst), .tick_10ms(tick_10ms), .btn_in(key), .pulse(kp));
 
     wire       k_star   = kp[9];
     wire       k_hash   = kp[11];
@@ -80,7 +71,7 @@ module memory_racer_top #(
     lfsr16 u_lfsr (.clk(clk), .rst(rst), .q(rnd));
 
     wire [1:0] mode, level, rv_mode;
-    wire       bgm_en, sfx_en, in_game, game_start, rank_clear, click;
+    wire       bgm_en, sfx_en, in_game, game_start, rank_clear;
     wire [3:0] menu_screen;
     wire       game_done;
 
@@ -90,7 +81,7 @@ module memory_racer_top #(
         .game_done(game_done),
         .mode(mode), .level(level), .bgm_en(bgm_en), .sfx_en(sfx_en), .rv_mode(rv_mode),
         .screen(menu_screen), .in_game(in_game), .game_start(game_start),
-        .rank_clear(rank_clear), .click(click));
+        .rank_clear(rank_clear));
 
     wire [3:0]  game_screen;
     wire [1:0]  ready_step, lives, res_rank, ins_rank;
@@ -102,6 +93,7 @@ module memory_racer_top #(
     wire        g_sfx_go, wrong_evt, finish_evt, road_active, res_finish, ins_go;
     wire [3:0]  g_sfx_id;
     wire        anim_busy, finish_done;
+    wire        motor_run, motor_fast;
 
     game_fsm u_game (
         .clk(clk), .rst(rst), .tick_10ms(tick_10ms), .tick_100ms(tick_100ms),
@@ -113,7 +105,7 @@ module memory_racer_top #(
         .seg1_code(g_seg1), .seg8_codes(g_seg8), .led_bar(g_led), .fc_rgb(fc_rgb),
         .sfx_go(g_sfx_go), .sfx_id(g_sfx_id), .wrong_evt(wrong_evt), .finish_evt(finish_evt),
         .road_active(road_active), .res_finish(res_finish), .res_rank(res_rank),
-        .ins_go(ins_go), .done(game_done));
+        .ins_go(ins_go), .done(game_done), .motor_run(motor_run), .motor_fast(motor_fast));
 
     wire       lane, crash, car_on;
     wire [3:0] obst_col, flag_col;
@@ -152,7 +144,7 @@ module memory_racer_top #(
 
     seg8_scan u_seg8 (
         .clk(clk), .rst(rst), .tick_1ms(tick_1ms),
-        .codes(in_game ? g_seg8 : menu_seg8),
+        .codes(in_game ? g_seg8 : {8{5'd10}}),
         .seg_data(seg8_data), .seg_com(seg8_com));
 
     assign led    = in_game ? g_led : 8'h00;
@@ -174,8 +166,14 @@ module memory_racer_top #(
     end
     servo_pwm #(.CLK_HZ(CLK_HZ)) u_servo (.clk(clk), .rst(rst), .pulse_us(servo_us), .servo(servo));
 
+    stepper #(.CLK_HZ(CLK_HZ)) u_step (
+        .clk(clk), .rst(rst), .tick_1ms(tick_1ms),
+        .run(in_game && motor_run), .fast(motor_fast),
+        .a(step_a), .b(step_b), .an(step_an), .bn(step_bn));
+
     sound #(.CLK_HZ(CLK_HZ)) u_sound (
         .clk(clk), .rst(rst), .tick_10ms(tick_10ms),
-        .sfx_go(g_sfx_go | click), .sfx_id(g_sfx_go ? g_sfx_id : 4'd0),
-        .sfx_en(sfx_en), .bgm_en(bgm_en), .piezo(piezo));
+        .sfx_go(g_sfx_go), .sfx_id(g_sfx_id),
+        .sfx_en(sfx_en), .bgm_en(bgm_en), .bgm_mute(in_game && game_screen == 4'd9),
+        .piezo(piezo));
 endmodule

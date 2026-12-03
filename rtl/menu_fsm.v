@@ -15,8 +15,7 @@ module menu_fsm (
     output reg  [3:0] screen,
     output wire       in_game,
     output reg        game_start,
-    output reg        rank_clear,
-    output reg        click
+    output reg        rank_clear
 );
     localparam M_MAIN = 3'd0, M_MODE = 3'd1, M_RANKSEL = 3'd2, M_RANKVIEW = 3'd3,
                M_SOUND = 3'd4, M_LEVEL = 3'd5, M_INVALID = 3'd6, M_GAME = 3'd7;
@@ -43,11 +42,10 @@ module menu_fsm (
         if (rst) begin
             st <= M_MAIN; ret <= M_MAIN; inv_t <= 0;
             mode <= 2'd0; level <= 2'd1; bgm_en <= 1'b1; sfx_en <= 1'b1; rv_mode <= 2'd0;
-            game_start <= 1'b0; rank_clear <= 1'b0; click <= 1'b0;
+            game_start <= 1'b0; rank_clear <= 1'b0;
         end else begin
             game_start <= 1'b0;
             rank_clear <= 1'b0;
-            click      <= (k_star || k_hash) && st != M_GAME;
 
             case (st)
                 M_MAIN: if (k_star) begin
