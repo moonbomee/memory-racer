@@ -28,7 +28,7 @@ module rank_store #(
                       (ins_score > sc[ib + 4'd1])    ? 2'd2 :
                       (ins_score > sc[ib + 4'd2])    ? 2'd3 : 2'd0;
 
-    localparam integer QT = (CLK_HZ / 200000 > 0) ? CLK_HZ / 200000 : 1;
+    localparam integer QT = (CLK_HZ / 40000 > 0) ? CLK_HZ / 40000 : 1;
     localparam C_START = 2'd0, C_WRITE = 2'd1, C_READ = 2'd2, C_STOP = 2'd3;
 
     reg        scl_r, sda_low;
@@ -100,33 +100,30 @@ module rank_store #(
     reg [4:0]  p;
     reg        fail;
     reg        pend_save;
-    reg [7:0]  rb [0:18];
+    reg [7:0]  rb [0:12];
     reg [19:0] hold;
     reg        dly;
 
-    wire [4:0] last_p = loading ? 5'd25 : 5'd23;
-    wire [4:0] j      = loading ? (p - 5'd6) : (p - 5'd4);
+    wire [4:0] last_p = loading ? 5'd18 : 5'd16;
+    wire [4:0] j      = loading ? (p - 5'd5) : (p - 5'd3);
 
-    wire [3:0] jn_hi = (j - 5'd1) >> 1;
-    wire [3:0] jn_lo = (j - 5'd2) >> 1;
-    reg  [7:0] data_byte;
-    always @(*) begin
-        if (j == 0)    data_byte = 8'hA5;
-        else if (j[0]) data_byte = {6'b0, sc[jn_hi][9:8]};
-        else           data_byte = sc[jn_lo][7:0];
-    end
+    wire [95:0] packed = {6'b0, sc[8], sc[7], sc[6], sc[5], sc[4], sc[3], sc[2], sc[1], sc[0]};
+    wire [95:0] rb_packed = {rb[12], rb[11], rb[10], rb[9], rb[8], rb[7], rb[6], rb[5], rb[4], rb[3], rb[2], rb[1]};
+
+    wire [3:0] jm1 = j[3:0] - 4'd1;
+    wire [7:0] data_byte = (j == 0) ? 8'hA5 : packed[jm1 * 8 +: 8];
 
     reg [1:0] op_cmd;
     reg [7:0] op_tx;
     reg       op_ack;
     always @(*) begin
         op_cmd = C_WRITE; op_tx = 8'h00; op_ack = 1'b0;
-        if (p == 0 || (loading && p == 4))  op_cmd = C_START;
+        if (p == 0 || (loading && p == 3))  op_cmd = C_START;
         else if (p == last_p)               op_cmd = C_STOP;
         else if (p == 1)                    op_tx  = {DEV_ADDR, 1'b0};
-        else if (loading && p == 5)         op_tx  = {DEV_ADDR, 1'b1};
-        else if (p == 2 || p == 3)          op_tx  = 8'h00;
-        else if (loading)                   begin op_cmd = C_READ; op_ack = (j != 5'd18); end
+        else if (loading && p == 4)         op_tx  = {DEV_ADDR, 1'b1};
+        else if (p == 2)                    op_tx  = 8'h00;
+        else if (loading)                   begin op_cmd = C_READ; op_ack = (j != 5'd12); end
         else                                op_tx  = data_byte;
     end
 
@@ -134,7 +131,7 @@ module rank_store #(
     always @(posedge clk or posedge rst) begin
         if (rst) begin
             for (m = 0; m < 9;  m = m + 1) sc[m] <= 0;
-            for (m = 0; m < 19; m = m + 1) rb[m] <= 0;
+            for (m = 0; m < 13; m = m + 1) rb[m] <= 0;
             qs <= Q_ISSUE; loading <= 1'b1; p <= 0; fail <= 1'b0; pend_save <= 1'b0;
             hold <= 0; dly <= 1'b0; eep_ok <= 1'b0;
             b_go <= 1'b0; b_cmd <= C_START; b_tx <= 0; b_ack_out <= 1'b0;
@@ -171,7 +168,7 @@ module rank_store #(
                 Q_CHECK: begin
                     if (p == last_p) begin
                         if (loading && !fail && rb[0] == 8'hA5)
-                            for (m = 0; m < 9; m = m + 1) sc[m] <= {rb[1 + 2*m][1:0], rb[2 + 2*m]};
+                            for (m = 0; m < 9; m = m + 1) sc[m] <= rb_packed[m*10 +: 10];
                         eep_ok <= !fail;
                         hold <= 0; qs <= Q_HOLD;
                     end else if (op_cmd == C_WRITE && !b_acked) begin

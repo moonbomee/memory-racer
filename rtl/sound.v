@@ -111,7 +111,7 @@ module sound #(
             ss <= S_IDLE; sfx_ptr <= 0; sfx_left <= 0; sfx_note <= 0; gap_t <= 0;
             bgm_ptr <= 0; bgm_left <= 0; bgm_note <= 0;
         end else begin
-            if (sfx_go && (sfx_en || sfx_id == 4'd5)) begin
+            if (sfx_go && sfx_en) begin
                 sfx_ptr <= SFX_START(sfx_id); sfx_left <= 0; sfx_note <= 0;
                 if (ss == S_IDLE && bgm_on) begin ss <= S_PRE; gap_t <= 0; end
                 else if (ss != S_PRE) ss <= S_PLAY;

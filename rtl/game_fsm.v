@@ -32,7 +32,8 @@ module game_fsm (
     output reg         ins_go,
     output reg         done,
     output wire        motor_run,
-    output wire        motor_fast
+    output wire        motor_fast,
+    output wire        bgm_hold
 );
     localparam SFX_CLICK = 4'd0, SFX_BEEP = 4'd1, SFX_GO = 4'd2, SFX_OK = 4'd3, SFX_NG = 4'd4,
                SFX_SIGNAL = 4'd5, SFX_FINISH = 4'd6, SFX_OVER = 4'd7, SFX_RECORD = 4'd8;
@@ -83,6 +84,9 @@ module game_fsm (
 
     assign motor_run  = ((st >= G_GEN && st <= G_FEED) || st == G_ENDFIN) && !anim_busy;
     assign motor_fast = (streak == 2'd3);
+
+    assign bgm_hold = (st == G_READY) || (st == G_ENDFIN) || (st == G_ENDOVER) || (st == G_RESULT) ||
+                      (st == G_FEED && mode != 2'd0 && lives == 0);
     wire time_up = (mode == 2'd0) && (time_left == 0);
 
     always @(posedge clk or posedge rst) begin

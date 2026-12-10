@@ -93,7 +93,7 @@ module memory_racer_top #(
     wire        g_sfx_go, wrong_evt, finish_evt, road_active, res_finish, ins_go;
     wire [3:0]  g_sfx_id;
     wire        anim_busy, finish_done;
-    wire        motor_run, motor_fast;
+    wire        motor_run, motor_fast, bgm_hold;
 
     game_fsm u_game (
         .clk(clk), .rst(rst), .tick_10ms(tick_10ms), .tick_100ms(tick_100ms),
@@ -105,7 +105,7 @@ module memory_racer_top #(
         .seg1_code(g_seg1), .seg8_codes(g_seg8), .led_bar(g_led), .fc_rgb(fc_rgb),
         .sfx_go(g_sfx_go), .sfx_id(g_sfx_id), .wrong_evt(wrong_evt), .finish_evt(finish_evt),
         .road_active(road_active), .res_finish(res_finish), .res_rank(res_rank),
-        .ins_go(ins_go), .done(game_done), .motor_run(motor_run), .motor_fast(motor_fast));
+        .ins_go(ins_go), .done(game_done), .motor_run(motor_run), .motor_fast(motor_fast), .bgm_hold(bgm_hold));
 
     wire       lane, crash, car_on;
     wire [3:0] obst_col, flag_col;
@@ -174,6 +174,6 @@ module memory_racer_top #(
     sound #(.CLK_HZ(CLK_HZ)) u_sound (
         .clk(clk), .rst(rst), .tick_10ms(tick_10ms),
         .sfx_go(g_sfx_go), .sfx_id(g_sfx_id),
-        .sfx_en(sfx_en), .bgm_en(bgm_en), .bgm_mute(in_game && game_screen == 4'd9),
+        .sfx_en(sfx_en), .bgm_en(bgm_en), .bgm_mute(in_game && bgm_hold),
         .piezo(piezo));
 endmodule
